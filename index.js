@@ -7,17 +7,21 @@ dotenv.config();
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
 // ✅ env variables
-const { REDIS_HOST, REDIS_PORT, REDIS_PASSWORD } = process.env;
+const { REDIS_HOST, REDIS_PORT, REDIS_PASS } = process.env;
 
 // ✅ redis config
-const redisOptions = {
+const queueOptions = {
   host: REDIS_HOST,
   port: Number(REDIS_PORT),
-  password: REDIS_PASSWORD,
+  password: REDIS_PASS,
+  limit:{
+    max: 1,
+    duration: 1000
+  }
 };
 
 // ✅ create queue
-const BurgerQueue = new Bull("Burger", { redis: redisOptions });
+const BurgerQueue = new Bull("Burger", { redis: queueOptions });
 
 // ✅ process jobs
 BurgerQueue.process(async (job) => {
@@ -53,8 +57,12 @@ BurgerQueue.process(async (job) => {
 
 
 // ✅ add job
+const jobs = [...new Array(10)].map((_, i) =>
 BurgerQueue.add({
   bun: "sesame",
   cheese: "cheddar",
   toppings: ["lettuce", "tomato", "onion"],
+}));
+jobs.forEach((job) => {
+  console.log(`Job ${job.id} added to the queue`);
 });
