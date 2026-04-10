@@ -3,64 +3,97 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
+// ✅ sleep helper
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
+// ✅ env variables
 const { REDIS_HOST, REDIS_PORT, REDIS_PASS } = process.env;
 
-// ✅ Queue config
+// ✅ Redis config (correct format for Bull v3)
+const redisConfig = {
+  host: REDIS_HOST,
+  port: Number(REDIS_PORT),
+  password: REDIS_PASS,
+};
+
+// ✅ create queue
 const BurgerQueue = new Bull("Burger", {
-  redis: {
-    host: REDIS_HOST,
-    port: Number(REDIS_PORT),
-    password: REDIS_PASS,
+  redis: redisConfig,
+  defaultJobOptions: {
+    attempts: 3,
+    backoff: {
+      type: "fixed",
+      delay: 2000,
+    },
   },
 });
 
-// ✅ Processor
+// =====================
+// ✅ PROCESSOR
+// =====================
 BurgerQueue.process(async (job) => {
   console.log(`🔥 Job ${job.id} | Attempt ${job.attemptsMade + 1}`);
 
-  console.log("Grilling patty...");
+  console.log("Grilling the patty...");
   await job.progress(20);
   await sleep(1000);
 
-  // ✅ Force failure for first 2 attempts
-  if (job.attemptsMade < 2) {
+  // simulate failure sometimes
+  if (Math.random() < 0.3) {
     console.log("❌ Patty burned!");
     throw new Error("Patty burned!");
   }
 
-  console.log("Cooking...");
+  console.log("Toasting the bun...");
+  await job.progress(40);
+  await sleep(1000);
+
+  console.log("Adding toppings...");
   await job.progress(60);
   await sleep(1000);
 
-  console.log("Finalizing...");
+  console.log("Assembling burger...");
+  await job.progress(80);
+  await sleep(1000);
+
+  console.log("Burger ready 🍔");
   await job.progress(100);
 
-  return { success: true };
+  return {
+    success: true,
+    message: "Burger prepared successfully",
+    data: job.data,
+  };
 });
 
-// ✅ Events
+// =====================
+// ✅ EVENTS
+// =====================
 BurgerQueue.on("completed", (job) => {
   console.log(`✅ Job ${job.id} completed`);
 });
 
 BurgerQueue.on("failed", (job, err) => {
-  console.log(`❌ Job ${job.id} failed (Attempt ${job.attemptsMade})`);
+  console.log(`❌ Job ${job.id} failed: ${err.message}`);
 });
 
-// ✅ Add jobs
-for (let i = 0; i < 5; i++) {
-  BurgerQueue.add(
+// =====================
+// ✅ ADD JOBS
+// =====================
+const jobs = [];
+
+for (let i = 0; i < 10; i++) {
+  const job = await BurgerQueue.add(
     {
       bun: "sesame",
       cheese: "cheddar",
+      toppings: ["lettuce", "tomato", "onion"],
     },
     {
       attempts: 3,
-      backoff: 2000,
-      removeOnComplete: false, // 🔥 IMPORTANT
-      removeOnFail: false,     // 🔥 IMPORTANT
+      jobId: `Burger-${i + 1}`,
     }
   );
+
+  jobs.push(job);
 }
